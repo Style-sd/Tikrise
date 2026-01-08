@@ -1,6 +1,7 @@
 package com.sdyle.tikrise.job.cycle;
 
 import cn.hutool.core.collection.CollUtil;
+import com.sdyle.tikrise.annotation.DistributedLock;
 import com.sdyle.tikrise.esdao.PostEsDao;
 import com.sdyle.tikrise.esdao.QuestionEsDao;
 import com.sdyle.tikrise.mapper.PostMapper;
@@ -21,10 +22,7 @@ import java.util.stream.Collectors;
 /**
  * 增量同步题目到 es
  *
- * @author <a href="https://github.com/lisdyle">程序员鱼皮</a>
- * @from <a href="https://sdyle.icu">编程导航知识星球</a>
  */
-// todo 取消注释开启任务
 @Component
 @Slf4j
 public class IncSyncQuestionToEs {
@@ -39,6 +37,7 @@ public class IncSyncQuestionToEs {
      * 每分钟执行一次
      */
     @Scheduled(fixedRate = 60 * 1000)
+    @DistributedLock(key = "testLock", leaseTime = 20000, waitTime = 0)
     public void run() {
         // 查询近 5 分钟内的数据
         long FIVE_MINUTES = 5 * 60 * 1000L;

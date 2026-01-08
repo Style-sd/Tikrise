@@ -177,7 +177,7 @@ public class QuestionBankController {
             questionBankVO.setQuestionPage(questionPage);
         }
 
-        // 设置本地缓存
+        // 设置本地缓存(如果是热key自动赋值，不是不执行)
         JdHotKeyStore.smartSet(key, questionBankVO);
 
         // 获取封装类

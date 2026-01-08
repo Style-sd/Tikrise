@@ -8,18 +8,13 @@ import com.sdyle.tikrise.common.DeleteRequest;
 import com.sdyle.tikrise.common.ErrorCode;
 import com.sdyle.tikrise.common.ResultUtils;
 import com.sdyle.tikrise.config.WxOpenConfig;
+import com.sdyle.tikrise.model.dto.user.*;
 import com.sdyle.tikrise.model.entity.User;
 import com.sdyle.tikrise.model.vo.LoginUserVO;
 import com.sdyle.tikrise.model.vo.UserVO;
 import com.sdyle.tikrise.constant.UserConstant;
 import com.sdyle.tikrise.exception.BusinessException;
 import com.sdyle.tikrise.exception.ThrowUtils;
-import com.sdyle.tikrise.model.dto.user.UserAddRequest;
-import com.sdyle.tikrise.model.dto.user.UserLoginRequest;
-import com.sdyle.tikrise.model.dto.user.UserQueryRequest;
-import com.sdyle.tikrise.model.dto.user.UserRegisterRequest;
-import com.sdyle.tikrise.model.dto.user.UserUpdateMyRequest;
-import com.sdyle.tikrise.model.dto.user.UserUpdateRequest;
 import com.sdyle.tikrise.service.UserService;
 
 import java.time.LocalDate;
@@ -219,6 +214,24 @@ public class UserController {
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
+
+    /**
+     * 编辑用户信息
+     */
+    @PostMapping("/edit")
+    public BaseResponse<Boolean> editUser(@RequestBody UserEditRequest userEditRequest, HttpServletRequest request){
+        if(userEditRequest == null){
+            throw new BusinessException(ErrorCode.PARAMS_ERROR);
+        }
+        User loginuser = userService.getLoginUser(request);
+        User user = new User();
+        BeanUtils.copyProperties(userEditRequest, user);
+        user.setId(loginuser.getId());
+        ThrowUtils.throwIf(!userService.updateById(user), ErrorCode.OPERATION_ERROR);
+        return ResultUtils.success(true);
+    }
+
+
 
     /**
      * 根据 id 获取用户（仅管理员）

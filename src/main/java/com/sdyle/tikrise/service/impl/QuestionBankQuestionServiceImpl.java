@@ -213,7 +213,7 @@ public class QuestionBankQuestionServiceImpl extends ServiceImpl<QuestionBankQue
 //                .map(Question::getId)
 //                .collect(Collectors.toList());
 
-        // 去除已经存在的题目
+        // 已经存在的题目
         LambdaQueryWrapper<QuestionBankQuestion> lambdaQueryWrapper = Wrappers.lambdaQuery(QuestionBankQuestion.class)
                 .eq(QuestionBankQuestion::getQuestionBankId, questionBankId)
                 .in(QuestionBankQuestion::getQuestionId, validQuestionIdList);
@@ -222,12 +222,12 @@ public class QuestionBankQuestionServiceImpl extends ServiceImpl<QuestionBankQue
         Set<Long> existQuestionIdSet = existQuestionList.stream()
                 .map(QuestionBankQuestion::getQuestionId)
                 .collect(Collectors.toSet());
-        //已存在的id，不需要添加
+        //已存在的id，不需要添加（重构合法id）
         validQuestionIdList = validQuestionIdList.stream()
                         .filter(questionId -> {
                             return !existQuestionIdSet.contains(questionId);
                         }).collect(Collectors.toList());
-        ThrowUtils.throwIf(CollUtil.isEmpty(validQuestionIdList), ErrorCode.PARAMS_ERROR, "题目已存在于题库中");
+        ThrowUtils.throwIf(CollUtil.isEmpty(validQuestionIdList), ErrorCode.PARAMS_ERROR, "题目已全都存在于题库中");
 
         // 检查题库 id 是否存在
         QuestionBank questionBank = questionBankService.getById(questionBankId);
@@ -259,8 +259,8 @@ public class QuestionBankQuestionServiceImpl extends ServiceImpl<QuestionBankQue
                 return questionBankQuestion;
             }).collect(Collectors.toList());
 
-            // 事务处理
-            QuestionBankQuestionService questionBankQuestionService =(QuestionBankQuestionServiceImpl) AopContext.currentProxy();
+            // 事务处理（this指的是目标对象本身，而不是代理对象。事务是AOP实现的，需要代理类来开启提交事务）
+            QuestionBankQuestionService questionBankQuestionService = (QuestionBankQuestionServiceImpl) AopContext.currentProxy();
             // 异步处理每批数据并添加到 futures 列表
             CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
                 questionBankQuestionService.batchAddQuestionsToBankInner(questionBankQuestions);

@@ -34,6 +34,7 @@ public class FullSyncQuestionToEs implements CommandLineRunner {
         List<QuestionEsDTO> questionEsDTOList = questionList.stream()
                 .map(QuestionEsDTO::objToDto)
                 .collect(Collectors.toList());
+
         // 分页批量插入到 ES
         final int pageSize = 500;
         int total = questionEsDTOList.size();

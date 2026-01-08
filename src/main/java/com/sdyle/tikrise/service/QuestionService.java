@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.sdyle.tikrise.model.dto.question.QuestionQueryRequest;
 import com.sdyle.tikrise.model.entity.Question;
+import com.sdyle.tikrise.model.entity.User;
 import com.sdyle.tikrise.model.vo.QuestionVO;
 
 import javax.servlet.http.HttpServletRequest;
@@ -68,5 +69,10 @@ public interface QuestionService extends IService<Question> {
      * @param questionIdList
      */
     void batchDeleteQuestions(List<Long> questionIdList);
+
+    /**
+     * AI生成题目
+     */
+    boolean aiGenerateQuestions(String questionType, int number, User user);
 
 }
