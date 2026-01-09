@@ -27,11 +27,14 @@ import com.sdyle.tikrise.service.QuestionBankService;
 import com.sdyle.tikrise.service.QuestionService;
 import com.sdyle.tikrise.service.UserService;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 题库接口
@@ -51,6 +54,9 @@ public class QuestionBankController {
 
     @Resource
     private QuestionService questionService;
+
+    @Resource
+    private RedissonClient redissonClient;
 
     // region 增删改查
 
@@ -161,6 +167,18 @@ public class QuestionBankController {
             }
         }
 
+        RBucket<QuestionBankVO> bucket = redissonClient.getBucket(key);
+        QuestionBankVO redisData = bucket.get();
+        if (redisData != null) {
+            // 命中 Redis 缓存
+            // 【关键一步】：如果此时发现它是热Key，虽然本地没数据，但为了下次能命中本地，建议回填一下本地缓存
+            if (JdHotKeyStore.isHotKey(key)) {
+                JdHotKeyStore.smartSet(key, redisData);
+            }
+            // 返回 Redis 中的数据
+            return ResultUtils.success(redisData);
+        }
+
         // 查询数据库
         QuestionBank questionBank = questionBankService.getById(id);
         ThrowUtils.throwIf(questionBank == null, ErrorCode.NOT_FOUND_ERROR);
@@ -177,6 +195,8 @@ public class QuestionBankController {
             questionBankVO.setQuestionPage(questionPage);
         }
 
+        // 1. 写回 Redis (设置过期时间，例如 10 分钟，防止由 Redis 导致内存溢出)
+        bucket.set(questionBankVO, 10, TimeUnit.MINUTES);
         // 设置本地缓存(如果是热key自动赋值，不是不执行)
         JdHotKeyStore.smartSet(key, questionBankVO);
 
