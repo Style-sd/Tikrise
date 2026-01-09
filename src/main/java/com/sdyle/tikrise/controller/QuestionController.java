@@ -13,6 +13,7 @@ import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jd.platform.hotkey.client.callback.JdHotKeyStore;
 import com.sdyle.tikrise.annotation.AuthCheck;
+import com.sdyle.tikrise.annotation.HotKeyCache;
 import com.sdyle.tikrise.common.BaseResponse;
 import com.sdyle.tikrise.common.DeleteRequest;
 import com.sdyle.tikrise.common.ErrorCode;
@@ -29,7 +30,11 @@ import com.sdyle.tikrise.model.vo.QuestionVO;
 import com.sdyle.tikrise.service.QuestionService;
 import com.sdyle.tikrise.service.UserService;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RBucket;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
@@ -54,6 +59,8 @@ public class QuestionController {
     @Resource
     private UserService userService;
 
+    @Resource
+    private RedissonClient redissionClient;
 
 
     // region 增删改查
@@ -151,70 +158,70 @@ public class QuestionController {
      * @return
      */
     @GetMapping("/get/vo")
+    @HotKeyCache(key = "'question_detail_' + #id")
     public BaseResponse<QuestionVO> getQuestionVOById(long id, HttpServletRequest request) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
 
-        User loginUser = userService.getLoginUser(request);
-        if(!userService.isAdmin(request)){
-            crawlerDetect(loginUser.getId());
-        }
+        //使用拦截器处理 否则在aop之后处理，失效
+//        User loginUser = userService.getLoginUser(request);
+//        if(!userService.isAdmin(request)){
+//            crawlerDetect(loginUser.getId());
+//        }
 
         // 生成 key
         String key = "question_detail_" + id;
         // 如果是热 key
-        if (JdHotKeyStore.isHotKey(key)) {
-            // 从本地缓存中获取缓存值
-            Object cachedQuestionVO = JdHotKeyStore.get(key);
-            if (cachedQuestionVO != null) {
-                // 如果缓存中有值，直接返回缓存的值
-                return ResultUtils.success((QuestionVO) cachedQuestionVO);
+//        if (JdHotKeyStore.isHotKey(key)) {
+//            // 从本地缓存中获取缓存值
+//            Object cachedQuestionVO = JdHotKeyStore.get(key);
+//            if (cachedQuestionVO != null) {
+//                // 如果缓存中有值，直接返回缓存的值
+//                return ResultUtils.success((QuestionVO) cachedQuestionVO);
+//            }
+//        }
+
+        //查询redis
+        RBucket<QuestionVO> bucket = redissionClient.getBucket(key);
+        QuestionVO redisData = bucket.get();
+        if(redisData != null){
+            return ResultUtils.success(redisData);
+        }
+
+        // 3. 缓存未命中，准备查库（加分布式锁防止击穿）
+        RLock lock = redissionClient.getLock("lock:" + key);
+        try {
+            // 尝试加锁，最多等待 500ms，上锁后 10s 自动解锁
+            if (lock.tryLock(500, 10000, TimeUnit.MILLISECONDS)) {
+                try {
+                    // Double Check (双重检查)：防止在等待锁的过程中，别人已经查到并写入 Redis 了
+                    redisData = bucket.get();
+                    if (redisData != null) {
+                        return ResultUtils.success(redisData);
+                    }
+
+                    // --- 真正的查库逻辑 ---
+                    Question question = questionService.getById(id);
+                    ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR);
+                    QuestionVO questionVO = questionService.getQuestionVO(question, request);
+
+                    // 4. 写回 Redis (设置过期时间，例如 30 分钟 + 随机值)
+                    bucket.set(questionVO, 30, TimeUnit.MINUTES);
+
+                    // 返回结果，切面会自动处理本地缓存回填
+                    return ResultUtils.success(questionVO);
+
+                } finally {
+                    lock.unlock();
+                }
+            } else {
+                // 加锁失败（说明并发非常高，别人正在查），降级处理
+                // sleep 一下递归重试 (简单的自旋)
+                Thread.sleep(200);
+                return getQuestionVOById(id, request);
             }
-        }
-
-        // 查询数据库
-        Question question = questionService.getById(id);
-        ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR);
-        // 查询题库封装类
-        QuestionVO questionVO = questionService.getQuestionVO(question, request);
-
-        // 设置本地缓存
-        JdHotKeyStore.smartSet(key, questionVO);
-        // 获取封装类
-        return ResultUtils.success(questionVO);
-    }
-
-    @Resource
-    private CounterManager counterManager;
-
-    /**
-     * 检测爬虫
-     *
-     * @param loginUserId
-     */
-    private void crawlerDetect(long loginUserId) {
-        // 调用多少次时告警
-        final int WARN_COUNT = 10;
-        // 超过多少次封号
-        final int BAN_COUNT = 20;
-        // 拼接访问 key
-        String key = String.format("user:access:%s", loginUserId);
-        // 一分钟内访问次数，180 秒过期
-        long count = counterManager.incrAndGetCounter(key, 1, TimeUnit.MINUTES, 180);
-        // 是否封号
-        if (count > BAN_COUNT) {
-            // 踢下线
-            StpUtil.kickout(loginUserId);
-            // 封号
-            User updateUser = new User();
-            updateUser.setId(loginUserId);
-            updateUser.setUserRole("ban");
-            userService.updateById(updateUser);
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "访问太频繁，已被封号");
-        }
-        // 是否告警
-        if (count == WARN_COUNT) {
-            // 可以改为向管理员发送邮件通知
-            throw new BusinessException(110, "警告访问太频繁");
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "数据查询繁忙");
         }
     }
 

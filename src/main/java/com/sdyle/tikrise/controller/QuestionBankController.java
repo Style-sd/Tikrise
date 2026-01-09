@@ -7,6 +7,7 @@ import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.jd.platform.hotkey.client.callback.JdHotKeyStore;
 import com.sdyle.tikrise.annotation.AuthCheck;
+import com.sdyle.tikrise.annotation.HotKeyCache;
 import com.sdyle.tikrise.common.BaseResponse;
 import com.sdyle.tikrise.common.DeleteRequest;
 import com.sdyle.tikrise.common.ErrorCode;
@@ -28,6 +29,7 @@ import com.sdyle.tikrise.service.QuestionService;
 import com.sdyle.tikrise.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBucket;
+import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
@@ -150,6 +152,7 @@ public class QuestionBankController {
      * @return
      */
     @GetMapping("/get/vo")
+    @HotKeyCache(key = "'bank_detail_' + #questionBankQueryRequest.id")
     public BaseResponse<QuestionBankVO> getQuestionBankVOById(QuestionBankQueryRequest questionBankQueryRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(questionBankQueryRequest == null, ErrorCode.PARAMS_ERROR);
         Long id = questionBankQueryRequest.getId();
@@ -157,51 +160,57 @@ public class QuestionBankController {
 
         // 生成 key
         String key = "bank_detail_" + id;
-        // 如果是热 key
-        if (JdHotKeyStore.isHotKey(key)) {
-            // 从本地缓存中获取缓存值
-            Object cachedQuestionBankVO = JdHotKeyStore.get(key);
-            if (cachedQuestionBankVO != null) {
-                // 如果缓存中有值，直接返回缓存的值
-                return ResultUtils.success((QuestionBankVO) cachedQuestionBankVO);
-            }
-        }
 
+        //查询redis
         RBucket<QuestionBankVO> bucket = redissonClient.getBucket(key);
         QuestionBankVO redisData = bucket.get();
         if (redisData != null) {
             // 命中 Redis 缓存
-            // 【关键一步】：如果此时发现它是热Key，虽然本地没数据，但为了下次能命中本地，建议回填一下本地缓存
-            if (JdHotKeyStore.isHotKey(key)) {
-                JdHotKeyStore.smartSet(key, redisData);
-            }
             // 返回 Redis 中的数据
             return ResultUtils.success(redisData);
         }
 
-        // 查询数据库
-        QuestionBank questionBank = questionBankService.getById(id);
-        ThrowUtils.throwIf(questionBank == null, ErrorCode.NOT_FOUND_ERROR);
-        // 查询题库封装类
-        QuestionBankVO questionBankVO = questionBankService.getQuestionBankVO(questionBank, request);
-        // 是否要关联查询题库下的题目列表
-        boolean needQueryQuestionList = questionBankQueryRequest.isNeedQueryQuestionList();
-        if (needQueryQuestionList) {
-            QuestionQueryRequest questionQueryRequest = new QuestionQueryRequest();
-            questionQueryRequest.setQuestionBankId(id);
-            questionQueryRequest.setPageSize(questionBankQueryRequest.getPageSize());
-            questionQueryRequest.setCurrent(questionBankQueryRequest.getCurrent());
-            Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
-            questionBankVO.setQuestionPage(questionPage);
+        RLock lock = redissonClient.getLock("lock:" + key);
+        try{
+            if(lock.tryLock(500, 10000, TimeUnit.MILLISECONDS)){
+                try {
+                    redisData = bucket.get();
+                    if(redisData != null){return ResultUtils.success(redisData);}
+
+                    // 查询mysql
+                    QuestionBank questionBank = questionBankService.getById(id);
+                    ThrowUtils.throwIf(questionBank == null, ErrorCode.NOT_FOUND_ERROR);
+                    // 查询题库封装类
+                    QuestionBankVO questionBankVO = questionBankService.getQuestionBankVO(questionBank, request);
+                    // 是否要关联查询题库下的题目列表
+                    boolean needQueryQuestionList = questionBankQueryRequest.isNeedQueryQuestionList();
+                    if (needQueryQuestionList) {
+                        QuestionQueryRequest questionQueryRequest = new QuestionQueryRequest();
+                        questionQueryRequest.setQuestionBankId(id);
+                        questionQueryRequest.setPageSize(questionBankQueryRequest.getPageSize());
+                        questionQueryRequest.setCurrent(questionBankQueryRequest.getCurrent());
+                        Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
+                        questionBankVO.setQuestionPage(questionPage);
+                    }
+
+                    // 1. 写回 Redis (设置过期时间，例如 10 分钟，防止由 Redis 导致内存溢出)
+                    bucket.set(questionBankVO, 10, TimeUnit.MINUTES);
+                    // 获取封装类
+                    return ResultUtils.success(questionBankVO);
+                }finally {
+                    lock.unlock();
+                }
+            }else {
+                // 没抢到锁的人：稍微睡一下，然后重试（递归调用自己）
+                // 这样回来时，大概率 Redis 里已经有数据了
+                Thread.sleep(200);
+                return getQuestionBankVOById(questionBankQueryRequest, request);
+            }
+        }catch (InterruptedException e) {
+            e.printStackTrace();
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "系统繁忙");
         }
 
-        // 1. 写回 Redis (设置过期时间，例如 10 分钟，防止由 Redis 导致内存溢出)
-        bucket.set(questionBankVO, 10, TimeUnit.MINUTES);
-        // 设置本地缓存(如果是热key自动赋值，不是不执行)
-        JdHotKeyStore.smartSet(key, questionBankVO);
-
-        // 获取封装类
-        return ResultUtils.success(questionBankVO);
     }
 
 
