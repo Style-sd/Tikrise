@@ -18,7 +18,7 @@
 ---
 ## 🧱 技术栈
 
-- 后端：Spring Boot、MyBatis / MyBatis-Plus
+- 后端：Spring Boot、MyBatis、 MyBatis-Plus
 - 存储：MySQL、Redis、Elasticsearch
 - 组件：Sa-Token、Sentinel、Nacos、Druid、Caffeine、JD-HotKey
 
