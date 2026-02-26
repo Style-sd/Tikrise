@@ -1,78 +1,60 @@
-# SpringBoot 项目初始模板
+# TikRise —— 智能刷题平台（后端）
 
-## 模板特点
+> TikRise 是一个基于 **Spring Boot** 的刷题 / 题库平台后端项目，聚焦 **高并发性能、稳定性与安全风控**。  
+> 集成 **Elasticsearch 搜索、Redis 多级缓存、JD-HotKey 热点探测、Sentinel 限流熔断、Sa-Token 鉴权、Nacos 动态黑名单 + WebFilter + BloomFilter 拦截** 等能力。
 
-### 主流框架 & 特性
+---
+## ✨ 功能特性
 
-- Spring Boot 2.7.x（贼新）
-- Spring MVC
-- MyBatis + MyBatis Plus 数据访问（开启分页）
-- Spring Boot 调试工具和项目处理器
-- Spring AOP 切面编程
-- Spring Scheduler 定时任务
-- Spring 事务注解
+- **题目批量管理**
+- **分词题目搜索**：基于 Elasticsearch + IK 分词器实现关键词检索与多条件组合查询
+- **用户刷题记录日历图**：按日聚合用户刷题行为，生成日历热力图 / 日历视图数据
+- **自动缓存热门题目**：基于HotKey、Caffeine和Redis缓存热门题目与题库列表，并实现多级缓存
+- **网站流量控制和熔断**：使用 Sentinel 对核心接口限流、熔断与降级，保障高并发下稳定性
+- **动态 IP 黑白名单过滤**：Nacos 动态管理规则，后端 WebFilter 获取请求 IP 并结合 BloomFilter 快速判定拦截
+- **同端登录冲突检测**：基于 Sa-Token 识别同端重复登录并进行冲突处理
+- **分级题目反爬虫策略**：对题目相关接口进行分级防护与频控，降低内容被批量爬取风险
 
-### 数据存储
+---
+## 🧱 技术栈
 
-- MySQL 数据库
-- Redis 内存数据库
-- Elasticsearch 搜索引擎
-- 腾讯云 COS 对象存储
+- 后端：Spring Boot、MyBatis / MyBatis-Plus
+- 存储：MySQL、Redis、Elasticsearch
+- 组件：Sa-Token、Sentinel、Nacos、Druid、Caffeine、JD-HotKey
 
-### 工具类
-
-- Easy Excel 表格处理
-- Hutool 工具库
-- Apache Commons Lang3 工具类
-- Lombok 注解
-
-### 业务特性
-
-- 业务代码生成器（支持自动生成 Service、Controller、数据模型代码）
-- Spring Session Redis 分布式登录
-- 全局请求响应拦截器（记录日志）
-- 全局异常处理器
-- 自定义错误码
-- 封装通用响应类
-- Swagger + Knife4j 接口文档
-- 自定义权限注解 + 全局校验
-- 全局跨域处理
-- 长整数丢失精度解决
-- 多环境配置
+---
+## 🏗️ 系统架构
 
 
-## 业务功能
+---
+## 功能介绍，展示
+![img_3.png](img_3.png)
+### 管理员功能
+- 用户管理：管理用户信息，包括注册、登录、权限管理等。
+- 题库管理：可轻松管理题库，包括创建新库、为不同场景准备题目集合。
+- 题目批量管理：能在已有题库中添加多种类型题目。
+- AI 生成题目。
+- ![img_4.png](img_4.png)
+- ![img_11.png](img_11.png)
+- ![img_12.png](img_12.png)
+### 用户功能
+- 注册与登录：便捷注册登录，开启刷题。
+- 分词检索题目：借助 Elasticsearch 分词检索快速找题目。
+- AI模拟面试：模拟面试，根据题目进行答题。
+- 在线刷题，查看记录：查看题目详情，通过日历图查看刷题历程和进度。
+- ![img_5.png](img_5.png)
+- ![img_6.png](img_6.png)
+- ![img_7.png](img_7.png)
+### 安全性
+- 缓存热点与热 key：用三级缓存技术处理热点数据和热 key，监测访问频率，优化性能，保障稳定。
+- ![img_1.png](img_1.png)
+- ![img_2.png](img_2.png)
+- 限流与熔断：运用限流与熔断机制，监控和控制流量，过载时防止系统崩溃。
+- ![img_8.png](img_8.png)
+- IP 管理：采用 IP 黑白名单技术，区分可信和恶意 IP，保障网络安全。
+- ![img_10.png](img_10.png)
+- 同端登录检测：通过同端登录检测机制，监控账号状态，防止异常登录，保护账号安全。
+- ![img_9.png](img_9.png)
+- 反爬虫策略：依据分级反爬虫策略，对访问请求监测，超限制先警告后封号，保护平台。
 
-- 提供示例 SQL（用户、帖子、帖子点赞、帖子收藏表）
-- 用户登录、注册、注销、更新、检索、权限管理
-- 帖子创建、删除、编辑、更新、数据库检索、ES 灵活检索
-- 帖子点赞、取消点赞
-- 帖子收藏、取消收藏、检索已收藏帖子
-- 帖子全量同步 ES、增量同步 ES 定时任务
-- 支持微信开放平台登录
-- 支持微信公众号订阅、收发消息、设置菜单
-- 支持分业务的文件上传
-
-### 单元测试
-
-- JUnit5 单元测试
-- 示例单元测试类
-
-### 架构设计
-
-- 合理分层
-
-### 业务代码生成器
-
-支持自动生成 Service、Controller、数据模型代码，配合 MyBatisX 插件，可以快速开发增删改查等实用基础功能。
-
- `generate.CodeGenerator` 类，修改生成参数和生成路径，并且支持注释掉不需要的生成逻辑，然后运行即可。
-
-```
-// 指定生成参数
-String packageName = "com.sdyle.tikrise";
-String dataName = "用户评论";
-String dataKey = "userComment";
-String upperDataKey = "UserComment";
-```
-
+---

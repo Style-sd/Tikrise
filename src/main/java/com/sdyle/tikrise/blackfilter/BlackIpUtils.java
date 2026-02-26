@@ -33,7 +33,8 @@ public class BlackIpUtils {
         synchronized (BlackIpUtils.class) {
             if (CollectionUtil.isNotEmpty(blackIpList)) {
                 // 注意构造参数的设置
-                BitMapBloomFilter bitMapBloomFilter = new BitMapBloomFilter(958506);
+//                BitMapBloomFilter bitMapBloomFilter = new BitMapBloomFilter(958506);
+                BitMapBloomFilter bitMapBloomFilter = new BitMapBloomFilter(100);
                 for (String ip : blackIpList) {
                     bitMapBloomFilter.add(ip);
                 }

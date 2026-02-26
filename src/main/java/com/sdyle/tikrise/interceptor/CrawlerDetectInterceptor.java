@@ -61,9 +61,9 @@ public class CrawlerDetectInterceptor implements HandlerInterceptor {
      * 检测爬虫（从原 Controller 代码中提取出来）
      */
     private void crawlerDetect(long loginUserId) {
-        // 调用多少次时告警
+        // 调用x次时告警
         final int WARN_COUNT = 10;
-        // 超过多少次封号
+        // 超过x次封号
         final int BAN_COUNT = 20;
         // 拼接访问 key
         String key = String.format("user:access:%s", loginUserId);
